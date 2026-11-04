@@ -75,13 +75,40 @@ public struct FeedPlayerView: View {
             AVPlayerLayerView(player: playerManager.player)
                 .ignoresSafeArea()
             
-            // 2. 首帧前封面遮盖 (渐隐平滑揭盖)
+            // 2. 首帧前封面遮盖或错误提示 (渐隐平滑揭盖)
             if !playerManager.hasRenderedFirstFrame {
                 ZStack {
-                    Color.black.opacity(0.8)
-                    ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                        .scaleEffect(1.3)
+                    Color.black.opacity(0.85)
+                    if let err = playerManager.errorMessage {
+                        VStack(spacing: 12) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 38))
+                                .foregroundColor(.yellow)
+                            Text(err)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.white)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 24)
+                            Button("点击重试") {
+                                playerManager.play(urlString: videoUrl)
+                            }
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(Color(red: 0.73, green: 0.52, blue: 0.98))
+                            .cornerRadius(16)
+                        }
+                    } else {
+                        VStack(spacing: 12) {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                .scaleEffect(1.3)
+                            Text("正在缓冲加载...")
+                                .font(.system(size: 12))
+                                .foregroundColor(.white.opacity(0.7))
+                        }
+                    }
                 }
                 .transition(.opacity.animation(.easeInOut(duration: 0.2)))
             }

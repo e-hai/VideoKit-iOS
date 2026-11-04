@@ -24,15 +24,33 @@ public final class VideoCacheManager: @unchecked Sendable {
         preloadQueue = OperationQueue()
         preloadQueue.maxConcurrentOperationCount = 2
         preloadQueue.qualityOfService = .utility
+        
+        VideoKitLog.i("Cache", "初始化 1GB LRU 磁盘缓存目录: \(cacheDirectory.path)")
+    }
+    
+    private func cacheKey(for urlString: String) -> String {
+        let digest = SHA256.hash(data: Data(urlString.utf8))
+        return digest.compactMap { String(format: "%02x", $0) }.joined()
     }
     
     /// 将 URL 映射为本地缓存文件路径
     public func cacheFileURL(for urlString: String) -> URL {
-        let digest = SHA256.hash(data: Data(urlString.utf8))
-        let hashString = digest.compactMap { String(format: "%02x", $0) }.joined()
+        let key = cacheKey(for: urlString)
         let ext = (urlString as NSString).pathExtension
-        let fileName = ext.isEmpty ? hashString : "\(hashString).\(ext)"
+        let fileName = ext.isEmpty ? key : "\(key).\(ext)"
         return cacheDirectory.appendingPathComponent(fileName)
+    }
+    
+    private func completionMarkerURL(for urlString: String) -> URL {
+        let key = cacheKey(for: urlString)
+        return cacheDirectory.appendingPathComponent("\(key).done")
+    }
+    
+    /// 是否完整下载至本地
+    public func isFullyCached(for urlString: String) -> Bool {
+        let marker = completionMarkerURL(for: urlString)
+        let file = cacheFileURL(for: urlString)
+        return fileManager.fileExists(atPath: marker.path) && fileManager.fileExists(atPath: file.path)
     }
     
     /// 获取已缓存的字节数
@@ -48,20 +66,25 @@ public final class VideoCacheManager: @unchecked Sendable {
     }
     
     /// 检查是否已缓存（至少达到 minBytes）
-    public func isCached(for urlString: String, minBytes: Int64 = 1) -> BooleanLiteralType {
+    public func isCached(for urlString: String, minBytes: Int64 = 1) -> Bool {
         return getCachedBytes(for: urlString) >= minBytes
     }
     
-    /// 获取可播放的 URL（若完整或部分缓存，优先使用或配置本地资源）
+    /// 获取可播放的 URL
+    /// 注意：只有完全下载的视频才直接返回本地 file://，以防分片截断导致 AVPlayer 无法读取 MP4 moov 索引
     public func playableURL(for urlString: String) -> URL {
         guard let webURL = URL(string: urlString) else {
+            VideoKitLog.w("Cache", "非有效网络 URL，直接尝试文件路径: \(urlString)")
             return URL(fileURLWithPath: urlString)
         }
         
         let localFile = cacheFileURL(for: urlString)
-        if fileManager.fileExists(atPath: localFile.path) {
+        if isFullyCached(for: urlString) {
+            VideoKitLog.i("Cache", "⚡ [Cache HIT] 命中完整本地磁盘缓存: \(localFile.lastPathComponent)")
             return localFile
         }
+        
+        VideoKitLog.i("Cache", "🌐 [Cache MISS] 使用流媒体在线直连: \(urlString)")
         return webURL
     }
     
@@ -71,9 +94,15 @@ public final class VideoCacheManager: @unchecked Sendable {
             return
         }
         
+        // HLS 流媒体 (.m3u8) 走自带索引切片，不进行裸 Range 二进制切片
+        if urlString.contains(".m3u8") {
+            VideoKitLog.d("Cache", "HLS 自适应流媒体无需二进制预拉取: \(urlString)")
+            return
+        }
+        
         let localFile = cacheFileURL(for: urlString)
         if getCachedBytes(for: urlString) >= bytes {
-            // 已在磁盘缓存中，0 网络开销直接跳过
+            VideoKitLog.d("Cache", "⚡ [Preload SKIP] 已达到预热字节阈值 (\(getCachedBytes(for: urlString)) bytes): \(urlString)")
             return
         }
         
@@ -81,11 +110,25 @@ public final class VideoCacheManager: @unchecked Sendable {
             guard let self = self else { return }
             var request = URLRequest(url: url)
             request.setValue("bytes=0-\(bytes - 1)", forHTTPHeaderField: "Range")
+            request.timeoutInterval = 10
+            
+            VideoKitLog.i("Cache", "🚀 [Preload START] 开始后台预热 (\(bytes / 1024 / 1024)MB): \(urlString)")
             
             let semaphore = DispatchSemaphore(value: 0)
             let task = URLSession.shared.dataTask(with: request) { data, response, error in
                 defer { semaphore.signal() }
-                guard let data = data, error == nil else { return }
+                
+                if let httpResp = response as? HTTPURLResponse {
+                    guard httpResp.statusCode == 200 || httpResp.statusCode == 206 else {
+                        VideoKitLog.w("Cache", "⚠️ [Preload FAILED] HTTP 状态码异常 (\(httpResp.statusCode)): \(urlString)")
+                        return
+                    }
+                }
+                
+                guard let data = data, error == nil, !data.isEmpty else {
+                    VideoKitLog.w("Cache", "⚠️ [Preload ERROR] 网络异常: \(error?.localizedDescription ?? "无数据")")
+                    return
+                }
                 
                 self.lock.lock()
                 defer { self.lock.unlock() }
@@ -97,6 +140,8 @@ public final class VideoCacheManager: @unchecked Sendable {
                     try? handle.seekToEnd()
                     try? handle.write(contentsOf: data)
                 }
+                
+                VideoKitLog.i("Cache", "✅ [Preload SUCCESS] 预热完成 (\(data.count) bytes 写入): \(urlString)")
                 self.trimCacheIfNeeded()
             }
             task.resume()
@@ -105,19 +150,16 @@ public final class VideoCacheManager: @unchecked Sendable {
     }
     
     /// 🚀 工业级双向预加载队列 (Bidirectional Preload Queue)
-    /// 上下双向智能预热，无论向上滑还是向下滑切页全部 0ms 秒播！
     public func preloadBidirectional(prevUrl: String?, nextUrl: String?, bytes: Int64 = 2 * 1024 * 1024) {
-        // 优先级 1：优先将下一个视频入队（大概率下滑）
         if let next = nextUrl, !next.isEmpty {
             preload(urlString: next, bytes: bytes)
         }
-        // 优先级 2：将上一个视频入队（回看上滑）
         if let prev = prevUrl, !prev.isEmpty {
             preload(urlString: prev, bytes: bytes)
         }
     }
     
-    /// 清理超出 1GB 的最早访问缓存（LRU 策略）
+    /// LRU 淘汰
     private func trimCacheIfNeeded() {
         guard let contents = try? fileManager.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: [.contentAccessDateKey, .fileSizeKey], options: .skipsHiddenFiles) else {
             return
@@ -135,12 +177,11 @@ public final class VideoCacheManager: @unchecked Sendable {
         }
         
         if totalSize > maxCacheSize {
-            // 按最后访问时间升序排序，优先删除最旧的
             files.sort { $0.date < $1.date }
             for item in files {
                 try? fileManager.removeItem(at: item.url)
                 totalSize -= item.size
-                if totalSize <= maxCacheSize * 3 / 4 { // 清理到 75%
+                if totalSize <= maxCacheSize * 3 / 4 {
                     break
                 }
             }
@@ -153,5 +194,6 @@ public final class VideoCacheManager: @unchecked Sendable {
         defer { lock.unlock() }
         try? fileManager.removeItem(at: cacheDirectory)
         try? fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+        VideoKitLog.i("Cache", "已清空全部本地磁盘缓存")
     }
 }

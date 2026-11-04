@@ -67,6 +67,7 @@ public final class VodPlayer: ObservableObject {
         isEnded = false
         isBuffering = true
         
+        VideoKitLog.i("VOD", "🎬 加载点播视频: \(urlString)")
         let playURL = VideoCacheManager.shared.playableURL(for: urlString)
         let asset = AVURLAsset(url: playURL)
         let item = AVPlayerItem(asset: asset)
@@ -74,6 +75,7 @@ public final class VodPlayer: ObservableObject {
         // 画质约束
         if let limit = currentQuality.bitrateLimit {
             item.preferredPeakBitRate = limit
+            VideoKitLog.d("VOD", "设定画质码率上限: \(limit) bps")
         }
         
         // 监听状态
@@ -81,7 +83,10 @@ public final class VodPlayer: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] status in
                 guard let self = self else { return }
-                if status == .readyToPlay {
+                VideoKitLog.i("VOD", "AVPlayerItem 状态更新: \(status.rawValue)")
+                switch status {
+                case .readyToPlay:
+                    VideoKitLog.i("VOD", "✅ 点播视频就绪 (readyToPlay)")
                     self.isBuffering = false
                     
                     // 断点续播检测
@@ -91,10 +96,19 @@ public final class VodPlayer: ObservableObject {
                         let m = Int(savedProgress) / 60
                         let s = Int(savedProgress) % 60
                         self.resumeTip = String(format: "已为你自动续播至 %02d:%02d", m, s)
+                        VideoKitLog.i("VOD", "触发断点续播至: \(m):\(s)")
                         DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
                             self.resumeTip = nil
                         }
                     }
+                case .failed:
+                    let err = item.error ?? self.player.error
+                    VideoKitLog.e("VOD", "❌ 点播视频加载失败", error: err)
+                    self.isBuffering = false
+                case .unknown:
+                    VideoKitLog.d("VOD", "正在探测点播流媒体...")
+                @unknown default:
+                    break
                 }
             }
             .store(in: &cancellables)

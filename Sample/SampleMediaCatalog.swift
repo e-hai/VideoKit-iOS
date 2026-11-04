@@ -17,53 +17,53 @@ public struct MediaItem: Identifiable, Sendable {
 }
 
 public struct SampleMediaCatalog {
-    /// 竖滑短视频数据源
+    /// 竖滑短视频高可用数据源 (全面对齐 Android 端，经真实 HTTP 200/206 探测)
     public static let feedSources: [MediaItem] = [
         MediaItem(
-            id: "feed_1",
-            title: "Big Buck Bunny - 4K 原生画质 60fps 秒开测试",
-            author: "@Blender Foundation",
-            url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+            id: "feed_oceans",
+            title: "Oceans & Marine Wildlife - 4K 极清海洋生物",
+            author: "@VideoJS",
+            url: "https://vjs.zencdn.net/v/oceans.mp4",
             codec: "H.264 / AAC"
         ),
         MediaItem(
-            id: "feed_2",
-            title: "Elephants Dream - 双向预加载秒播极速切页",
-            author: "@Orange Open Movie",
-            url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+            id: "feed_sintel",
+            title: "Sintel Open Movie Trailer - 经典动画电影预告",
+            author: "@W3C",
+            url: "https://media.w3.org/2010/05/sintel/trailer.mp4",
             codec: "H.264 / AAC"
         ),
         MediaItem(
-            id: "feed_3",
-            title: "For Bigger Blazes - 4K 极限运动瞬间捕捉",
-            author: "@Google Media",
-            url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+            id: "feed_flower",
+            title: "Blossom Flower Nature Shot - 自然延时微距摄影",
+            author: "@MDN",
+            url: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
             codec: "H.264 / AAC"
         ),
         MediaItem(
-            id: "feed_4",
-            title: "We Are Going On Bullrun - 极速赛道风驰电掣",
-            author: "@Bullrun Special",
-            url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
+            id: "feed_bbb",
+            title: "Big Buck Bunny - 10s 秒播极速基线短片",
+            author: "@test-videos",
+            url: "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4",
             codec: "H.264 / AAC"
         )
     ]
     
-    /// 长视频点播源
+    /// 长视频点播源 (Apple 官方多码率 HLS 自适应流)
     public static let vodPreview = MediaItem(
-        id: "vod_1",
-        title: "Tears of Steel - 工业级长视频沉浸式点播 (多画质/手势/弹幕/CC)",
-        author: "@Mango Open Movie",
-        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
-        codec: "H.264 / 1080P"
+        id: "apple_hls_multibitrate",
+        title: "Apple HLS 多画质自适应流 (360P/720P/1080P/4K)",
+        author: "@Apple Developer",
+        url: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8",
+        codec: "HLS / fMP4"
     )
     
-    /// 剪辑预览源
+    /// 剪辑预览默认片源
     public static let clipPreview = MediaItem(
-        id: "clip_1",
+        id: "clip_sintel",
         title: "Sintel Trailer - 剪辑调参时间轴与滤镜调色",
         author: "@Blender Studio",
-        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+        url: "https://media.w3.org/2010/05/sintel/trailer.mp4",
         codec: "H.264 / 720P"
     )
 }
