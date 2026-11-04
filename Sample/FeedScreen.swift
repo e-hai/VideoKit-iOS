@@ -15,28 +15,27 @@ public struct FeedScreen: View {
         ZStack(alignment: .topLeading) {
             Color.black.ignoresSafeArea()
             
-            // 竖滑页面切换器
-            TabView(selection: $currentIndex) {
-                ForEach(0..<videoList.count, id: \.self) { index in
-                    let item = videoList[index]
-                    FeedPlayerView(
-                        videoUrl: item.url,
-                        author: item.author,
-                        title: item.title
+            // 🚀 抖音/快手级真正的上下竖滑分页容器 (VerticalPagerView)
+            VerticalPagerView(
+                data: videoList,
+                currentIndex: $currentIndex,
+                onPageSettled: { settledIndex in
+                    // 页面真正沉降定格时触发双向预加载队列
+                    let urls = videoList.map { $0.url }
+                    PreloadQueue.shared.preloadBidirectional(
+                        currentIndex: settledIndex,
+                        urls: urls
                     )
-                    .tag(index)
                 }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .ignoresSafeArea()
-            .onChange(of: currentIndex) { newIndex in
-                // 🚀 触发工业级双向预加载队列：上下双向智能预拉取
-                let urls = videoList.map { $0.url }
-                PreloadQueue.shared.preloadBidirectional(
-                    currentIndex: newIndex,
-                    urls: urls
+            ) { index, item in
+                FeedPlayerView(
+                    videoUrl: item.url,
+                    author: item.author,
+                    title: item.title,
+                    isActive: index == currentIndex
                 )
             }
+            .ignoresSafeArea()
             
             // 顶部悬浮返回键
             Button(action: onBackClick) {

@@ -47,6 +47,7 @@ public struct FeedPlayerView: View {
     public let author: String
     public let title: String
     public let coverUrl: String?
+    public var isActive: Bool
     
     @ObservedObject private var playerManager = FeedPlayerManager.shared
     @State private var showHeartAnimation = false
@@ -56,12 +57,14 @@ public struct FeedPlayerView: View {
         videoUrl: String,
         author: String,
         title: String,
-        coverUrl: String? = nil
+        coverUrl: String? = nil,
+        isActive: Bool = true
     ) {
         self.videoUrl = videoUrl
         self.author = author
         self.title = title
         self.coverUrl = coverUrl
+        self.isActive = isActive
     }
     
     public var body: some View {
@@ -172,7 +175,14 @@ public struct FeedPlayerView: View {
             playerManager.togglePlayPause()
         }
         .onAppear {
-            playerManager.play(urlString: videoUrl)
+            if isActive {
+                playerManager.play(urlString: videoUrl)
+            }
+        }
+        .onChange(of: isActive) { active in
+            if active {
+                playerManager.play(urlString: videoUrl)
+            }
         }
     }
 }
