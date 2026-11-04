@@ -137,7 +137,7 @@ public final class VideoCacheManager: @unchecked Sendable {
                     try? data.write(to: localFile)
                 } else if let handle = try? FileHandle(forWritingTo: localFile) {
                     defer { try? handle.close() }
-                    try? handle.seekToEnd()
+                    _ = try? handle.seekToEnd()
                     try? handle.write(contentsOf: data)
                 }
                 
