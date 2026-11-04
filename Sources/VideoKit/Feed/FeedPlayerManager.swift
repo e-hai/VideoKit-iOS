@@ -3,7 +3,7 @@ import AVFoundation
 import Combine
 
 /// 单个短视频专属独立播放器控制器 (FeedItemPlayer)
-/// 每个短视频卡片拥有独立的播放内核与播放进度，彻底杜绝串台与进度共用问题
+/// 每个短视频卡片拥有独立的播放内核与播放进度，彻底隔离各页面播放进度
 public final class FeedItemPlayer: ObservableObject, Identifiable {
     public let id: Int
     public let videoUrl: String
@@ -27,19 +27,7 @@ public final class FeedItemPlayer: ObservableObject, Identifiable {
         self.player = AVPlayer()
         self.player.actionAtItemEnd = .none
         
-        setupAudioSession()
         setupObservers()
-    }
-    
-    private func setupAudioSession() {
-        #if os(iOS)
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-            try AVAudioSession.sharedInstance().setActive(true)
-        } catch {
-            VideoKitLog.w("FeedPlayer", "AVAudioSession 激活告警: \(error.localizedDescription)")
-        }
-        #endif
     }
     
     private func setupObservers() {
@@ -67,7 +55,7 @@ public final class FeedItemPlayer: ObservableObject, Identifiable {
             if sec > 0.05 && !self.hasRenderedFirstFrame {
                 self.hasRenderedFirstFrame = true
                 self.isBuffering = false
-                VideoKitLog.i("FeedPlayer[\(self.id)]", "首帧进度已推进 (\(String(format: "%.2f", sec))s)，隐去 Loading 圈")
+                VideoKitLog.i("FeedPlayer[\(self.id)]", "首帧进度推进 (\(String(format: "%.2f", sec))s)，隐去 Loading 圈")
             }
             
             if let currentItem = self.player.currentItem {
@@ -180,14 +168,32 @@ public final class FeedPlayerPool: ObservableObject {
     
     @Published public private(set) var activeIndex: Int = 0
     private var players: [Int: FeedItemPlayer] = [:]
-    private let lock = NSLock()
+    // 使用可重入递归锁 NSRecursiveLock，彻底杜绝同线程嵌套调用发生的死锁 (DEADLOCK)
+    private let lock = NSRecursiveLock()
     
-    private init() {}
+    private init() {
+        setupGlobalAudioSession()
+    }
     
-    /// 获取或创建指定 Page 索引的独立播放器
+    private func setupGlobalAudioSession() {
+        #if os(iOS)
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+                try AVAudioSession.sharedInstance().setActive(true)
+                VideoKitLog.i("FeedPool", "全局 AVAudioSession 初始化就绪")
+            } catch {
+                VideoKitLog.w("FeedPool", "全局 AVAudioSession 激活告警: \(error.localizedDescription)")
+            }
+        }
+        #endif
+    }
+    
+    /// 获取或创建指定 Page 索引的独立播放器 (线程安全，支持递归访问)
     public func player(for index: Int, videoUrl: String) -> FeedItemPlayer {
         lock.lock()
         defer { lock.unlock() }
+        
         if let existing = players[index] {
             return existing
         }
@@ -196,7 +202,7 @@ public final class FeedPlayerPool: ObservableObject {
         return newPlayer
     }
     
-    /// 激活指定页面起播，并自动暂停其他所有页面
+    /// 激活指定页面起播，并自动暂停其他所有页面 (无死锁安全保障)
     public func activate(index: Int, videoUrl: String) {
         lock.lock()
         activeIndex = index
@@ -219,5 +225,6 @@ public final class FeedPlayerPool: ObservableObject {
         for (_, p) in players {
             p.pause()
         }
+        VideoKitLog.d("FeedPool", "所有播放器已暂停")
     }
 }

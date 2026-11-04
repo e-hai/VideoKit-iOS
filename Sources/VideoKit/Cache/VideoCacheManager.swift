@@ -10,7 +10,7 @@ public final class VideoCacheManager: @unchecked Sendable {
     private let fileManager = FileManager.default
     private let cacheDirectory: URL
     private let maxCacheSize: Int64 = 1024 * 1024 * 1024 // 1GB LRU
-    private let lock = NSLock()
+    private let lock = NSRecursiveLock()
     private let preloadQueue: OperationQueue
     
     private init() {
