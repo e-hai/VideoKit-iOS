@@ -37,49 +37,49 @@ public struct AVPlayerLayerView: UIViewRepresentable {
 }
 
 /// 竖滑 Feed 短视频单页播放组件 (FeedPlayerView)
-/// 包含：
-/// 1. 两阶段加载视觉 (首帧前封面+200ms防抖Loading，二次缓冲底部GPU呼吸灯)；
-/// 2. 单击切换播放/暂停与居中大图标；
-/// 3. 双击屏幕弹出大爱心点赞动效；
-/// 4. 底部抖音级极细微拖拽进度条。
+/// 拥有专属独立的 FeedItemPlayer 播放内核与状态进度，彻底隔离各页面播放进度
 public struct FeedPlayerView: View {
+    public let index: Int
     public let videoUrl: String
     public let author: String
     public let title: String
     public let coverUrl: String?
     public var isActive: Bool
     
-    @ObservedObject private var playerManager = FeedPlayerManager.shared
+    @ObservedObject public var itemPlayer: FeedItemPlayer
     @State private var showHeartAnimation = false
     @State private var isLiked = false
     
     public init(
+        index: Int,
         videoUrl: String,
         author: String,
         title: String,
         coverUrl: String? = nil,
-        isActive: Bool = true
+        isActive: Bool = false
     ) {
+        self.index = index
         self.videoUrl = videoUrl
         self.author = author
         self.title = title
         self.coverUrl = coverUrl
         self.isActive = isActive
+        self.itemPlayer = FeedPlayerPool.shared.player(for: index, videoUrl: videoUrl)
     }
     
     public var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             
-            // 1. 视频渲染层
-            AVPlayerLayerView(player: playerManager.player)
+            // 1. 专属独立视频渲染层
+            AVPlayerLayerView(player: itemPlayer.player)
                 .ignoresSafeArea()
             
             // 2. 首帧前封面遮盖或错误提示 (渐隐平滑揭盖)
-            if !playerManager.hasRenderedFirstFrame {
+            if !itemPlayer.hasRenderedFirstFrame {
                 ZStack {
                     Color.black.opacity(0.85)
-                    if let err = playerManager.errorMessage {
+                    if let err = itemPlayer.errorMessage {
                         VStack(spacing: 12) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 38))
@@ -90,7 +90,7 @@ public struct FeedPlayerView: View {
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal, 24)
                             Button("点击重试") {
-                                playerManager.play(urlString: videoUrl)
+                                itemPlayer.play()
                             }
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(.white)
@@ -114,7 +114,7 @@ public struct FeedPlayerView: View {
             }
             
             // 3. 播放中二次缓冲 (底部紫色脉冲呼吸灯，画面中央 0 遮挡)
-            if playerManager.hasRenderedFirstFrame && playerManager.isBuffering {
+            if itemPlayer.hasRenderedFirstFrame && itemPlayer.isBuffering {
                 VStack {
                     Spacer()
                     BreathingLineView()
@@ -123,7 +123,7 @@ public struct FeedPlayerView: View {
             }
             
             // 4. 暂停时居中大图标
-            if !playerManager.isPlaying {
+            if !itemPlayer.isPlaying {
                 ZStack {
                     Circle()
                         .fill(Color.black.opacity(0.55))
@@ -170,15 +170,15 @@ public struct FeedPlayerView: View {
             }
             .ignoresSafeArea(edges: .bottom)
             
-            // 7. 抖音级底部微型拖拽进度条
+            // 7. 抖音级底部微型拖拽进度条 (绑定本视频专属进度)
             VStack {
                 Spacer()
                 FeedMicroProgressBar(
-                    currentPositionSec: playerManager.currentPositionSec,
-                    bufferedPositionSec: playerManager.bufferedPositionSec,
-                    durationSec: playerManager.durationSec,
+                    currentPositionSec: itemPlayer.currentPositionSec,
+                    bufferedPositionSec: itemPlayer.bufferedPositionSec,
+                    durationSec: itemPlayer.durationSec,
                     onSeekTo: { targetSec in
-                        playerManager.seek(to: targetSec)
+                        itemPlayer.seek(to: targetSec)
                     }
                 )
             }
@@ -199,16 +199,20 @@ public struct FeedPlayerView: View {
         }
         .onTapGesture(count: 1) {
             // 单击播放 / 暂停
-            playerManager.togglePlayPause()
+            itemPlayer.togglePlayPause()
         }
         .onAppear {
             if isActive {
-                playerManager.play(urlString: videoUrl)
+                FeedPlayerPool.shared.activate(index: index, videoUrl: videoUrl)
+            } else {
+                itemPlayer.prepare()
             }
         }
         .onChange(of: isActive) { active in
             if active {
-                playerManager.play(urlString: videoUrl)
+                FeedPlayerPool.shared.activate(index: index, videoUrl: videoUrl)
+            } else {
+                itemPlayer.pause()
             }
         }
     }

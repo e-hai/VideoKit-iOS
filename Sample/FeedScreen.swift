@@ -15,12 +15,17 @@ public struct FeedScreen: View {
         ZStack(alignment: .topLeading) {
             Color.black.ignoresSafeArea()
             
-            // 🚀 抖音/快手级真正的上下竖滑分页容器 (VerticalPagerView)
+            // 🚀 抖音/快手级真正上下竖滑分页容器 (VerticalPagerView)
             VerticalPagerView(
                 data: videoList,
                 currentIndex: $currentIndex,
                 onPageSettled: { settledIndex in
-                    // 页面真正沉降定格时触发双向预加载队列
+                    guard videoList.indices.contains(settledIndex) else { return }
+                    let item = videoList[settledIndex]
+                    // 1. 沉降定格时激活当前视频起播，并自动暂停其他所有页面视频
+                    FeedPlayerPool.shared.activate(index: settledIndex, videoUrl: item.url)
+                    
+                    // 2. 触发工业级双向预加载队列 (上下双向秒播)
                     let urls = videoList.map { $0.url }
                     PreloadQueue.shared.preloadBidirectional(
                         currentIndex: settledIndex,
@@ -29,6 +34,7 @@ public struct FeedScreen: View {
                 }
             ) { index, item in
                 FeedPlayerView(
+                    index: index,
                     videoUrl: item.url,
                     author: item.author,
                     title: item.title,
@@ -50,11 +56,17 @@ public struct FeedScreen: View {
             .padding(.leading, 16)
         }
         .onAppear {
+            if let first = videoList.first {
+                FeedPlayerPool.shared.activate(index: 0, videoUrl: first.url)
+            }
             let urls = videoList.map { $0.url }
             PreloadQueue.shared.preloadBidirectional(
                 currentIndex: 0,
                 urls: urls
             )
+        }
+        .onDisappear {
+            FeedPlayerPool.shared.pauseAll()
         }
     }
 }
