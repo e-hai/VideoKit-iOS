@@ -1,5 +1,6 @@
 # VideoKit-iOS 🎬
 
+[![Release](https://img.shields.io/github/v/release/e-hai/VideoKit-iOS?color=blue&label=Release)](https://github.com/e-hai/VideoKit-iOS/releases)
 [![Platform](https://img.shields.io/badge/Platform-iOS%2015.0%2B-blue.svg)](https://developer.apple.com/ios/)
 [![Swift](https://img.shields.io/badge/Swift-5.9%20%7C%206.0-orange.svg)](https://swift.org)
 [![Xcode](https://img.shields.io/badge/Xcode-15.0%2B-brightgreen.svg)](https://developer.apple.com/xcode/)
@@ -13,23 +14,23 @@
 ## 📐 架构与设计全景 (Architecture Overview)
 
 ```mermaid
-graph TD
-    App[宿主 App · SwiftUI / UIKit] --> VideoKit[VideoKit 核心 SDK]
+flowchart TD
+    App["宿主 App (SwiftUI / UIKit)"] --> VideoKit["VideoKit 核心 SDK"]
 
-    subgraph VideoKit 核心能力
-        VideoKit --> Feed[Feed 竖滑流 · VerticalPagerView + FeedPlayerPool + MicroProgressBar]
-        VideoKit --> Vod[VOD 沉浸点播 · 手势 HUD / 2X 极速快进 / 弹幕 / 双语字幕 / 续播 / 锁屏]
-        VideoKit --> Clip[Clip 剪辑 · ClipEngine + TimelineTrackVisualizer + 电影滤镜]
-        VideoKit --> Cache[Cache 缓存 · 1GB LRU VideoCacheManager + 双向预加载队列]
+    subgraph Core ["VideoKit 核心能力"]
+        VideoKit --> Feed["Feed 竖滑流 (VerticalPagerView + FeedPlayerPool + MicroProgressBar)"]
+        VideoKit --> Vod["VOD 沉浸点播 (手势 HUD / 2X 极速快进 / 弹幕 / 双语字幕 / 续播 / 锁屏)"]
+        VideoKit --> Clip["Clip 剪辑 (ClipEngine + TimelineTrackVisualizer + 电影滤镜)"]
+        VideoKit --> Cache["Cache 缓存 (1GB LRU VideoCacheManager + 双向预加载队列)"]
     end
 
-    subgraph 底层音视频技术栈
-        Feed --> AV[AVFoundation · AVPlayer / AVPlayerLayer]
+    subgraph TechStack ["底层音视频技术栈"]
+        Feed --> AV["AVFoundation (AVPlayer / AVPlayerLayer)"]
         Vod --> AV
-        Vod --> PiP[AVPictureInPictureController 系统画中画]
-        Clip --> CI[CoreImage 图像滤镜渲染]
-        Clip --> Export[AVAssetExportSession 硬件转码导出]
-        Cache --> IO[URLSession 异步流式拉取 + FileHandle 分片落盘]
+        Vod --> PiP["AVPictureInPictureController 系统画中画"]
+        Clip --> CI["CoreImage 图像滤镜渲染"]
+        Clip --> Export["AVAssetExportSession 硬件转码导出"]
+        Cache --> IO["URLSession 异步流式拉取 + FileHandle 分片落盘"]
     end
 ```
 
