@@ -1,0 +1,15 @@
+.DS_Store
+/.build
+/Packages
+xcuserdata/
+*.xcworkspace
+!VideoKitDemo.xcodeproj/project.xcworkspace
+*.xcuserdatad
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+*.pbxuser
+DerivedData/
+.swiftpm/xcode
+.swiftpm/configuration
+build/
