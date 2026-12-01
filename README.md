@@ -55,7 +55,7 @@ flowchart TD
    ```text
    https://github.com/e-hai/VideoKit-iOS.git
    ```
-3. Dependency Rule 选择 **Exact Version** 并填入 `1.0.0`（或选择 **Up to Next Major Version**）。
+3. Dependency Rule 选择 **Exact Version** 并填入 `1.0.2`（或选择 **Up to Next Major Version**）。
 4. 在目标 App Target 的 `Frameworks, Libraries, and Embedded Content` 中勾选 `VideoKit`。
 
 ---
@@ -70,7 +70,7 @@ import PackageDescription
 let package = Package(
     name: "MyApp",
     dependencies: [
-        .package(url: "https://github.com/e-hai/VideoKit-iOS.git", exact: "1.0.0")
+        .package(url: "https://github.com/e-hai/VideoKit-iOS.git", exact: "1.0.2")
     ],
     targets: [
         .target(

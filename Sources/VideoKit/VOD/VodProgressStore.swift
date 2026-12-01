@@ -5,12 +5,18 @@ public final class VodProgressStore {
     public static let shared = VodProgressStore()
     private let userDefaults = UserDefaults.standard
     private let keyPrefix = "com.kit.video.vod.progress."
+    private let defaultMinValidPositionSec: Double = 3.0
     
     private init() {}
     
+    /// 保存播放断点。当 `positionSec <= 3.0` 时仅忽略本次写入，不清除已有断点；清除断点请显式调用 `clearProgress(for:)`。
     public func saveProgress(for urlString: String, positionSec: Double) {
-        guard positionSec > 3.0 else { // 少于 3 秒不记为有效断点
-            clearProgress(for: urlString)
+        saveProgress(for: urlString, positionSec: positionSec, minValidPositionSec: defaultMinValidPositionSec)
+    }
+    
+    /// 保存播放断点（支持自定义最小有效位置阈值）。当 `positionSec <= minValidPositionSec` 时仅忽略本次写入，不清除已有断点。
+    public func saveProgress(for urlString: String, positionSec: Double, minValidPositionSec: Double) {
+        guard positionSec.isFinite, positionSec > minValidPositionSec else {
             return
         }
         userDefaults.set(positionSec, forKey: keyPrefix + urlString)
