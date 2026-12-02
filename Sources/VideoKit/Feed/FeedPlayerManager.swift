@@ -15,6 +15,7 @@ public final class FeedItemPlayer: ObservableObject, Identifiable {
     @Published public private(set) var durationSec: Double = 0.0
     @Published public private(set) var hasRenderedFirstFrame: Bool = false
     @Published public private(set) var errorMessage: String? = nil
+    @Published public private(set) var playbackRate: Float = 1.0
     
     public let player: AVPlayer
     private var timeObserverToken: Any?
@@ -43,6 +44,7 @@ public final class FeedItemPlayer: ObservableObject, Identifiable {
             VideoKitLog.d("FeedPlayer[\(self.id)]", "视频播放结束，循环起播")
             self.player.seek(to: .zero)
             self.player.play()
+            self.player.rate = self.playbackRate
         }
         
         // 进度监控
@@ -92,6 +94,7 @@ public final class FeedItemPlayer: ObservableObject, Identifiable {
                     self.errorMessage = nil
                     if self.isPlaying {
                         self.player.play()
+                        self.player.rate = self.playbackRate
                     }
                 case .failed:
                     let err = item.error ?? self.player.error
@@ -130,7 +133,24 @@ public final class FeedItemPlayer: ObservableObject, Identifiable {
         prepare()
         VideoKitLog.i("FeedPlayer[\(id)]", "▶️ 启动播放")
         player.play()
+        player.rate = playbackRate
         isPlaying = true
+    }
+
+    /// 设置单页播放倍速，自动将输入 clamp 至 `0.5...3.0`。
+    /// 宿主可直接调用此 API 替代直接操作底层 `AVPlayer.rate`。
+    /// - 非有限值（`NaN` / `Infinity`）将被忽略并记录告警日志；
+    /// - 仅在当前处于播放态 (`isPlaying == true`) 时即时同步 `player.rate`，暂停态不会意外起播。
+    public func setPlaybackRate(_ rate: Float) {
+        guard rate.isFinite else {
+            VideoKitLog.w("FeedPlayer[\(id)]", "忽略非法播放倍速: \(rate)")
+            return
+        }
+        let clamped = min(max(rate, 0.5), 3.0)
+        playbackRate = clamped
+        if isPlaying {
+            player.rate = clamped
+        }
     }
     
     public func pause() {
@@ -168,6 +188,7 @@ public final class FeedPlayerPool: ObservableObject {
     
     @Published public private(set) var activeIndex: Int = 0
     private var players: [Int: FeedItemPlayer] = [:]
+    private var poolRate: Float = 1.0
     // 使用可重入递归锁 NSRecursiveLock，彻底杜绝同线程嵌套调用发生的死锁 (DEADLOCK)
     private let lock = NSRecursiveLock()
     
@@ -198,8 +219,27 @@ public final class FeedPlayerPool: ObservableObject {
             return existing
         }
         let newPlayer = FeedItemPlayer(id: index, videoUrl: videoUrl)
+        newPlayer.setPlaybackRate(poolRate)
         players[index] = newPlayer
         return newPlayer
+    }
+
+    /// 统一设置池内所有短视频卡片的播放倍速（clamp 至 `0.5...3.0`），后续新建卡片自动继承该倍速。
+    /// 宿主可直接调用此 API 替代遍历或直接修改底层 `AVPlayer.rate`。
+    public func setPlaybackRateForAll(_ rate: Float) {
+        guard rate.isFinite else {
+            VideoKitLog.w("FeedPool", "忽略非法全局播放倍速: \(rate)")
+            return
+        }
+        let clamped = min(max(rate, 0.5), 3.0)
+        lock.lock()
+        poolRate = clamped
+        let currentPlayers = Array(players.values)
+        lock.unlock()
+
+        for itemPlayer in currentPlayers {
+            itemPlayer.setPlaybackRate(clamped)
+        }
     }
     
     /// 激活指定页面起播，并自动暂停其他所有页面 (无死锁安全保障)

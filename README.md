@@ -55,7 +55,7 @@ flowchart TD
    ```text
    https://github.com/e-hai/VideoKit-iOS.git
    ```
-3. Dependency Rule 选择 **Exact Version** 并填入 `1.0.2`（或选择 **Up to Next Major Version**）。
+3. Dependency Rule 选择 **Exact Version** 并填入 `1.0.3`（或选择 **Up to Next Major Version**）。
 4. 在目标 App Target 的 `Frameworks, Libraries, and Embedded Content` 中勾选 `VideoKit`。
 
 ---
@@ -70,7 +70,7 @@ import PackageDescription
 let package = Package(
     name: "MyApp",
     dependencies: [
-        .package(url: "https://github.com/e-hai/VideoKit-iOS.git", exact: "1.0.2")
+        .package(url: "https://github.com/e-hai/VideoKit-iOS.git", exact: "1.0.3")
     ],
     targets: [
         .target(
@@ -171,6 +171,18 @@ struct ShortVideoFeedScreen: View {
         }
     }
 }
+```
+
+#### Feed 播放倍速控制 API (`1.0.3+`)
+`FeedItemPlayer` 与 `FeedPlayerPool` 提供原生倍速接口，宿主现在可以直接调用 `setPlaybackRate` / `setPlaybackRateForAll` 替代直接操作底层 `AVPlayer.rate` 的临时路径：
+
+```swift
+// 1. 单页独立倍速控制（默认 1.0，自动 clamp 至 0.5...3.0；暂停态不误起播，play/循环/readyToPlay 后自动保持）
+itemPlayer.setPlaybackRate(1.5)
+let currentRate = itemPlayer.playbackRate
+
+// 2. 全局播放池统一设速（应用至所有已有卡片，后续新滑入的卡片自动继承该倍速）
+FeedPlayerPool.shared.setPlaybackRateForAll(2.0)
 ```
 
 ---
